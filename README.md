@@ -33,7 +33,7 @@ Software Development
 * http-static-server -- HTTP server that serves static content in CWD
 * git-clean -- delete files not tracked by git
 * git-config-credential-libsecret -- use libsecret as the Git credentil helper
-* git-repo-sign-withssh -- configure git to sign commits with SSH keys for a repo
+* git-repo-sign-with-ssh -- configure git to sign commits with SSH keys for a repo
 
 Python
 ===
@@ -54,7 +54,6 @@ Command Line / Shell Scripting
 * clipboard-copy -- copy file content to X11 clipboard
 * clipboard-open-file-line -- open $EDITOR to filename:line in X11 clipboard
 * argv-print -- debug command line argument passing in scripts
-* realpath -- like `realpath(3)`, recent GNU coreutils now ships a realpath binary
 * crypt -- compute salted hash with `crypt(3)`
 * md5crypt -- compute MD5 salted hash with `crypt(3)` (glibc extension)
 * sha256crypt -- compute SHA256 salted hash with `crypt(3)` (glibc extension)
@@ -72,6 +71,7 @@ Command Line / Shell Scripting
 * prompt-str-gen -- generate a str with terminal underline and color control codes
 * treels -- flat, `ls -l` like output with `tree`
 * prefix -- print first N characters from STDIN
+* archive/realpath -- like `realpath(3)`, recent GNU coreutils now ships a realpath binary
 
 System Administration / DevOps
 ===
