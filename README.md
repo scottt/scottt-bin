@@ -22,7 +22,7 @@ macOS / OSX / iOS
 * otool-rpath -- print the RPATH from a Mach-O binary
 * otool-needed -- print the shared libraries and frameworks required by a Mach-O binary
 * otool-install-name -- print the INSTALL NAME of a shared library or framework (similar to a SONAME)
-* focus-follows-mouse{,off} -- turn focus-follows-mouse on/off using `yabai`
+* focus-follows-mouse-{on,off} -- turn focus-follows-mouse on/off using `yabai`
 
 Software Development
 ===
@@ -140,6 +140,7 @@ Audio / Video Encoding and Conversion
 
 * sine-wave-audio -- play a sine wave test sound pattern (via GStreamer)
 * sine-wave-save -- save a sine wave test sound pattern as a RAW or WAV file
+* single-pixel-png -- create bitmap with only a single pixel in the named color
 * video-extract-audio -- extract audio streams from video files for (rough, useful for
   music videos from YouTube)
 * video-to-gif -- convert video file to GIF

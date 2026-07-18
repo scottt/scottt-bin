@@ -3,10 +3,18 @@
 import sys
 import os
 import glob
+import pathlib
 
 DOC_FILE = 'README.md'
 IGNORE_FILE = '.gitignore'
 RCS_DIR = '.git'
+
+# Use to exclude '.git' from recursive dir walk
+def recursive_walk_with_exclude(p, excluded_dirs):
+    for dirpath, dirnames, filenames in p.walk():
+        dirnames[:] = [d for d in dirnames if d not in excluded_dirs]
+        for f in filenames:
+            yield (dirpath / f)
 
 def documented_files():
     def f():
@@ -24,10 +32,10 @@ def documented_files():
     return set(f())
 
 def files_in_dir():
-    s = set(os.listdir('.'))
+    s = set(str(x) for x in recursive_walk_with_exclude(
+                pathlib.Path('.'), [RCS_DIR]))
     s.remove(DOC_FILE)
     s.remove(IGNORE_FILE)
-    s.remove(RCS_DIR)
     for i in open(IGNORE_FILE):
         pattern = i[:-1] # strip '\n'
         try:
