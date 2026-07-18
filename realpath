@@ -1,9 +1,18 @@
 #!/usr/bin/env python
 import os
 import sys
+import subprocess
 
-if len(sys.argv) != 2:
+if len(sys.argv) < 2:
     sys.stderr.write('Usage: realpath PATH\n')
     sys.exit(2)
+
+# Delegate if coreutils ships with realpath
+if os.path.exists('/usr/bin/realpath'):
+    args = ['/usr/bin/realpath'] + sys.argv[1:]
+    # print(f'args: {args}')
+    r = subprocess.run(args)
+    sys.exit(r.returncode)
+
 # NOTE: "readlink -f PATH" als works
 sys.stdout.write(os.path.realpath(sys.argv[1])+'\n')
