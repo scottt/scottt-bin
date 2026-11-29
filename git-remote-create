@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 
+# SYNOPSIS: git remote-create [NAME [URL]]
+# EXAMPLE:  git remote-create origin user@host:project.git
+
 import argparse
 import os
 from pathlib import Path
@@ -45,6 +48,8 @@ def remote_destination(url):
         authority, slash, tail = rest.partition("/")
         if not slash:
             raise ValueError("remote URL has no repository path")
+        if "?" in tail or "#" in tail:
+            raise ValueError("unexpected query or fragment in repository URL")
         path = os.fsdecode(unquote_to_bytes(slash + tail))
         if scheme == "file":
             if authority.lower() not in ("", "localhost"):
@@ -122,31 +127,65 @@ def create_ssh(host, port, path, init_args):
     subprocess.run([*ssh_args, "--", host, remote_command], input=os.fsencode(script), check=True)
 
 
+def provision(host, port, path):
+    if not path or "\x00" in path:
+        raise ValueError("remote URL has an invalid repository path")
+    head = subprocess.run(["git", "symbolic-ref", "--quiet", "HEAD"], capture_output=True)
+    object_format = git_output("rev-parse", "--show-object-format")
+    init_args = [f"--object-format={object_format}"]
+    if head.returncode == 0:
+        branch = os.fsdecode(head.stdout).rstrip("\n").removeprefix("refs/heads/")
+        init_args.append(f"--initial-branch={branch}")
+    if host is None:
+        create_local(path, init_args)
+    else:
+        create_ssh(host, port, path, init_args)
+
+
+def configure(name, url):
+    if not name or name.startswith("-") or not url or "\n" in url:
+        raise ValueError("expected a remote name and nonempty URL")
+    git_output("check-ref-format", f"refs/remotes/{name}/HEAD")
+    exists = name in git_output("remote").splitlines()
+    original = url
+    if "://" not in url and remote_destination(url)[0] is None:
+        url = os.path.abspath(os.path.expanduser(url))
+    if exists:
+        current = git_output("config", "--get-all", f"remote.{name}.url")
+        if current not in (original, url):
+            raise ValueError(f"remote {name!r} already points to another URL")
+        url = current
+
+    effective = git_output("ls-remote", "--get-url", "--", url)
+    destination = None if effective.startswith("https://") else remote_destination(effective)
+    probe = ["git", "ls-remote", "--", url]
+    if subprocess.run(probe, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
+        if destination is None:
+            raise ValueError("cannot access HTTPS repository, check access or create it through the hosting provider")
+        provision(*destination)
+        subprocess.run(probe, stdout=subprocess.DEVNULL, check=True)
+    if not exists:
+        git_output("remote", "add", "--", name, url)
+
+
 def main():
     parser = argparse.ArgumentParser(
-        description="Create the bare repository at a Git remote's push URL if it is missing. "
-                    "Supports local paths, file URLs, and SSH remotes.",
+        description="Create a missing bare repository locally or over SSH. No commits are pushed.",
+        epilog="Without URL, use the configured push URL. HTTPS supports existing repositories only.",
     )
-    parser.add_argument("remote", nargs="?", default="origin", help="configured remote (default: origin)")
+    parser.add_argument("remote", nargs="?", default="origin", help="remote name (default: origin)")
+    parser.add_argument("url", nargs="?", help="verify or create the repository and configure the remote")
     args = parser.parse_args()
 
     try:
-        urls = git_output("remote", "get-url", "--push", "--all", "--", args.remote).splitlines()
-        if len(urls) != 1:
-            raise ValueError(f"remote {args.remote!r} must have exactly one push URL")
-        host, port, path = remote_destination(urls[0])
-        if not path or "\x00" in path:
-            raise ValueError("remote URL has an invalid repository path")
-        head = subprocess.run(["git", "symbolic-ref", "--quiet", "HEAD"], capture_output=True)
-        object_format = git_output("rev-parse", "--show-object-format")
-        init_args = [f"--object-format={object_format}"]
-        if head.returncode == 0:
-            branch = os.fsdecode(head.stdout).rstrip("\n").removeprefix("refs/heads/")
-            init_args.append(f"--initial-branch={branch}")
-        if host is None:
-            create_local(path, init_args)
+        git_output("rev-parse", "--git-dir")
+        if args.url is not None:
+            configure(args.remote, args.url)
         else:
-            create_ssh(host, port, path, init_args)
+            urls = git_output("remote", "get-url", "--push", "--all", "--", args.remote).splitlines()
+            if len(urls) != 1:
+                raise ValueError(f"remote {args.remote!r} must have exactly one push URL")
+            provision(*remote_destination(urls[0]))
     except (OSError, ValueError) as error:
         print(f"{parser.prog}: {error}", file=sys.stderr)
         return 1

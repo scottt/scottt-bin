@@ -37,7 +37,7 @@ Software Development
 * http-static-server -- HTTP server that serves static content in CWD
 * git-clean -- delete files not tracked by git
 * git-config-credential-libsecret -- use libsecret as the Git credentil helper
-* git-remote-create -- create a missing bare repository at a local or SSH push URL. Run `git remote-create [remote]` to use the named remote or default to `origin`.
+* git-remote-create -- run `git remote-create [NAME]` to create a missing bare repository at the configured push URL (default `origin`). Use `git remote-create NAME URL` to also configure a remote. Local paths and SSH support creation. HTTPS requires an existing repository.
 * git-repo-sign-with-ssh -- configure git to sign commits with SSH keys for a repo
 
 Python
