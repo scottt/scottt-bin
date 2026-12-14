@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+
+import argparse
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import sys
+from urllib.parse import unquote_to_bytes, urlsplit
+
+
+SSH_SCRIPT = r"""
+set -eu
+case "$path" in
+    /*) ;;
+    '~'*) printf 'Could not expand remote path %s\n' "$path" >&2; exit 1 ;;
+    *) path="./$path" ;;
+esac
+
+if mkdir -p "$(dirname "$path")" && mkdir "$path" 2>/dev/null; then
+    if git init --quiet --bare "$@" -- "$path"; then
+        printf 'Created bare repository at %s\n' "$path"
+    else
+        rmdir "$path" 2>/dev/null || :
+        exit 1
+    fi
+elif [ "$(git --git-dir="$path" rev-parse --is-bare-repository 2>/dev/null)" = true ]; then
+    printf 'Bare repository already exists at %s\n' "$path"
+else
+    printf 'Cannot create bare repository at %s\n' "$path" >&2
+    exit 1
+fi
+"""
+
+
+def git_output(*args):
+    return os.fsdecode(subprocess.check_output(["git", *args])).rstrip("\n")
+
+
+def remote_destination(url):
+    """Return the SSH destination, optional port, and repository path."""
+    if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", url):
+        scheme, _, rest = url.partition("://")
+        authority, slash, tail = rest.partition("/")
+        if not slash:
+            raise ValueError("remote URL has no repository path")
+        path = os.fsdecode(unquote_to_bytes(slash + tail))
+        if scheme == "file":
+            if authority.lower() not in ("", "localhost"):
+                raise ValueError("file URL must refer to the local machine")
+            return None, None, path
+        if scheme not in ("ssh", "git+ssh", "ssh+git"):
+            raise ValueError(f"unsupported remote URL scheme {scheme!r}")
+        authority = os.fsdecode(unquote_to_bytes(authority))
+        if any(c in "?#/" or c.isspace() or ord(c) < 32 for c in authority):
+            raise ValueError("invalid SSH authority")
+        login = urlsplit(f"ssh://{authority}")
+        host = authority.rsplit("@", 1)[-1]
+        if not login.hostname or login.password is not None:
+            raise ValueError("SSH URL requires a host and may specify a user and port")
+        host = host.split("]", 1)[0][1:] if host.startswith("[") else host.split(":", 1)[0]
+        if login.username:
+            host = f"{login.username}@{host}"
+        return host, login.port, path[1:] if path.startswith("/~") else path
+
+    if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*::", url):
+        raise ValueError("Git remote helpers are unsupported")
+    scp = re.fullmatch(r"(?P<user>[^@:/]+@)?(?P<host>\[[^\]]+\]|[^@:/]+):(?P<path>.*)", url)
+    if scp:
+        user, host, path = scp.groups()
+        return (user or "") + host.strip("[]"), None, path
+    return None, None, url
+
+
+def create_local(path, init_args):
+    destination = Path(path).expanduser()
+    if not destination.is_absolute():
+        base = ("--absolute-git-dir" if git_output("rev-parse", "--is-bare-repository") == "true"
+                else "--show-toplevel")
+        destination = Path(git_output("rev-parse", base)) / destination
+
+    local_git_vars = git_output("rev-parse", "--local-env-vars").splitlines()
+    env = {key: value for key, value in os.environ.items() if key not in local_git_vars}
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        destination.mkdir()
+    except FileExistsError:
+        probe = subprocess.run(
+            ["git", f"--git-dir={destination}", "rev-parse", "--is-bare-repository"],
+            env=env, capture_output=True,
+        )
+        if probe.returncode == 0 and probe.stdout.strip() == b"true":
+            print(f"Bare repository already exists at {destination}")
+            return
+        raise ValueError(f"path already exists and is not a bare repository: {destination}") from None
+
+    try:
+        subprocess.run(["git", "init", "--quiet", "--bare", *init_args, "--", destination],
+                       env=env, check=True)
+    except (OSError, subprocess.CalledProcessError):
+        try:
+            destination.rmdir()
+        except OSError:
+            pass
+        raise
+    print(f"Created bare repository at {destination}")
+
+
+def create_ssh(host, port, path, init_args):
+    if not host or host.startswith("-") or any(c.isspace() or ord(c) < 32 for c in host):
+        raise ValueError("invalid SSH destination")
+    home, slash, tail = path.partition("/")
+    if re.fullmatch(r"~[a-zA-Z0-9_.-]*", home):
+        # Leave only the validated tilde prefix unquoted for remote shell expansion.
+        path_word = home + (slash + shlex.quote(tail) if tail else slash)
+    else:
+        path_word = shlex.quote(path)
+    script = f"path={path_word}\n" + SSH_SCRIPT
+    ssh_args = ["ssh", "-p", str(port)] if port is not None else ["ssh"]
+    remote_command = shlex.join(["sh", "-s", "--", *init_args])
+    subprocess.run([*ssh_args, "--", host, remote_command], input=os.fsencode(script), check=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Create the bare repository at a Git remote's push URL if it is missing. "
+                    "Supports local paths, file URLs, and SSH remotes.",
+    )
+    parser.add_argument("remote", nargs="?", default="origin", help="configured remote (default: origin)")
+    args = parser.parse_args()
+
+    try:
+        urls = git_output("remote", "get-url", "--push", "--all", "--", args.remote).splitlines()
+        if len(urls) != 1:
+            raise ValueError(f"remote {args.remote!r} must have exactly one push URL")
+        host, port, path = remote_destination(urls[0])
+        if not path or "\x00" in path:
+            raise ValueError("remote URL has an invalid repository path")
+        head = subprocess.run(["git", "symbolic-ref", "--quiet", "HEAD"], capture_output=True)
+        object_format = git_output("rev-parse", "--show-object-format")
+        init_args = [f"--object-format={object_format}"]
+        if head.returncode == 0:
+            branch = os.fsdecode(head.stdout).rstrip("\n").removeprefix("refs/heads/")
+            init_args.append(f"--initial-branch={branch}")
+        if host is None:
+            create_local(path, init_args)
+        else:
+            create_ssh(host, port, path, init_args)
+    except (OSError, ValueError) as error:
+        print(f"{parser.prog}: {error}", file=sys.stderr)
+        return 1
+    except subprocess.CalledProcessError as error:
+        return error.returncode if error.returncode > 0 else 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

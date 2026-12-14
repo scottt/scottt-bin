@@ -10,6 +10,8 @@ C / C++
 * cc-compile -- compile program from STDIN and print assembly to STDOUT
 * compilefunc -- generate assembler output on STDOUT for specified functions
 * gdbdis -- disassemble a function or memory range through GDB
+* gdbdis-exe -- disassemble selected functions in an executable with GDB
+* gdbdis-via-gdb-python-scripting -- disassemble functions using GDB's embedded Python
 * gdbx -- examine memory through GDB
 * gdb-info-scope -- Use gdb to list the variables local to a scope.  Shows DWARF debug info.
 * gdb-info-{functions,variables,types,line} -- show functions, variables etc through GDB
@@ -20,6 +22,8 @@ C / C++
 macOS / OSX / iOS
 ===
 * otool-rpath -- print the RPATH from a Mach-O binary
+* otool-parse-test -- test parsing of Mach-O load commands
+* testdata/load-cmds -- sample Mach-O load commands for otool-parse-test
 * otool-needed -- print the shared libraries and frameworks required by a Mach-O binary
 * otool-install-name -- print the INSTALL NAME of a shared library or framework (similar to a SONAME)
 * focus-follows-mouse-{on,off} -- turn focus-follows-mouse on/off using `yabai`
@@ -33,6 +37,7 @@ Software Development
 * http-static-server -- HTTP server that serves static content in CWD
 * git-clean -- delete files not tracked by git
 * git-config-credential-libsecret -- use libsecret as the Git credentil helper
+* git-remote-create -- create a missing bare repository at a local or SSH push URL. Run `git remote-create [remote]` to use the named remote or default to `origin`.
 * git-repo-sign-with-ssh -- configure git to sign commits with SSH keys for a repo
 
 Python
@@ -72,6 +77,9 @@ Command Line / Shell Scripting
 * treels -- flat, `ls -l` like output with `tree`
 * prefix -- print first N characters from STDIN
 * archive/realpath -- like `realpath(3)`, recent GNU coreutils now ships a realpath binary
+* asdf-shell-expose-tools-versions -- load versions from .tool-versions into the current shell
+* csv-decs-to-hex -- convert comma-separated decimal bytes from standard input to a 0x-prefixed hex string
+* hex2bytes -- decode a 0x-prefixed hex string from standard input to raw bytes
 
 System Administration / DevOps
 ===
