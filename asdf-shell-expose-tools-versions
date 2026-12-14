@@ -1,0 +1,6 @@
+asdf-shell-expose-tool-versions() {
+	while IFS= read -r line; do
+		fields=( $line )
+		asdf shell ${fields[0]} ${fields[1]}
+	done < .tool-versions
+}
